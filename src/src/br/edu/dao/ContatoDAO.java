@@ -1,77 +1,174 @@
 package br.edu.dao;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
-import java.io.IOException;
-import java.io.PrintWriter;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 
+import br.edu.conexao.Conexao;
 import br.edu.modelo.Contato;
 
 public class ContatoDAO {
 	
-	private String caminhoArquivo;
+	private final Conexao conexao;
 
-	public ContatoDAO(String caminhoArquivo) {
-		this.caminhoArquivo = caminhoArquivo;
-	}
+    public ContatoDAO(Conexao conexao) {
+        this.conexao = conexao;
+    }
+    
+    private Connection obterConexao() throws SQLException {
 
-	public boolean salvarContatos(List<Contato> contatos) {
+        return conexao.getConexaoAgenda();
+    }
+	
+	public boolean adicionar(Contato contato) throws SQLException {
 
-	    try (PrintWriter pw = new PrintWriter(new FileWriter(caminhoArquivo))) {
+	    String sql = """
+	            INSERT INTO tbContato (nome, cel, email)
+	            VALUES (?, ?, ?)
+	            """;
 
-	        for (Contato contato : contatos) {
+	    try (Connection conn = obterConexao();
+	         PreparedStatement stmt = conn.prepareStatement(sql)) {
 
-	            String linha = contato.getNome() + ";"
-	                         + contato.getCelular() + ";"
-	                         + contato.getEmail();
+	        stmt.setString(1, contato.getNome());
+	        stmt.setString(2, contato.getCelular());
+	        stmt.setString(3, contato.getEmail());
 
-	            pw.println(linha);
-	        }
-
-	        System.out.println("Contatos salvos com sucesso!");
-	        return true;
-
-	    } catch (IOException e) {
-
-	        System.out.println("Erro ao salvar os contatos!");
-	        System.out.println("Motivo: " + e.getMessage());
-	        return false;
+	        return stmt.executeUpdate() > 0;
 	    }
 	}
 	
-	public void carregarContatos(List<Contato> contatos) {
+	public List<Contato> listar() throws SQLException {
 
-	    File arquivo = new File(caminhoArquivo);
+	    List<Contato> contatos = new ArrayList<>();
 
-	    if (!arquivo.exists()) return;
+	    String sql = """
+	            SELECT id, nome, cel, email
+	            FROM tbContato
+	            ORDER BY nome
+	            """;
 
-	    try (BufferedReader br = new BufferedReader(new FileReader(arquivo))) {
+	    try (Connection conn = obterConexao();
+	         PreparedStatement stmt = conn.prepareStatement(sql);
+	         ResultSet rs = stmt.executeQuery()) {
 
-	        String linha;
+	        while (rs.next()) {
 
-	        while ((linha = br.readLine()) != null) {
-                String[] dados = linha.split(";", -1);
-                if (dados.length == 3 
-                        && !dados[0].trim().isEmpty() 
-                        && !dados[1].trim().isEmpty() 
-                        && !dados[2].trim().isEmpty()) {
-                    Contato contato = new Contato(
-                        dados[0].trim(), 
-                        dados[1].trim(), 
-                        dados[2].trim()
-                    );
-                    contatos.add(contato);
+	            Contato contato = new Contato(
+	                    rs.getInt("id"),
+	                    rs.getString("nome"),
+	                    rs.getString("cel"),
+	                    rs.getString("email")
+	            );
 
-	            } else {
-                    System.out.println("Registro inválido ignorado: " + linha);
+	            contatos.add(contato);
+	        }
+	    }
+
+	    return contatos;
+	}
+	
+	public Contato buscarPorId(int id) throws SQLException {
+
+	    String sql = """
+	            SELECT id, nome, cel, email
+	            FROM tbContato
+	            WHERE id = ?
+	            """;
+
+	    try (Connection conn = obterConexao();
+	         PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+	        stmt.setInt(1, id);
+
+	        try (ResultSet rs = stmt.executeQuery()) {
+
+	            if (rs.next()) {
+
+	                return new Contato(
+	                        rs.getInt("id"),
+	                        rs.getString("nome"),
+	                        rs.getString("cel"),
+	                        rs.getString("email")
+	                );
 	            }
 	        }
-	    } catch (IOException e) {
-	        System.out.println("Erro ao carregar os contatos!");
-	        System.out.println("Motivo: " + e.getMessage());
+	    }
+
+	    return null;
+	}
+	
+	public List<Contato> buscarPorNome(String nome) throws SQLException {
+
+    List<Contato> contatos = new ArrayList<>();
+
+    String sql = """
+            SELECT id, nome, cel, email
+            FROM tbContato
+            WHERE nome LIKE ?
+            ORDER BY nome, id
+            """;
+
+    try (Connection conn = obterConexao();
+         PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+        stmt.setString(1, "%" + nome + "%");
+
+        try (ResultSet rs = stmt.executeQuery()) {
+
+            while (rs.next()) {
+
+                Contato contato = new Contato(
+                        rs.getInt("id"),
+                        rs.getString("nome"),
+                        rs.getString("cel"),
+                        rs.getString("email")
+                );
+
+                contatos.add(contato);
+            }
+        }
+    }
+
+    return contatos;
+	}
+	
+	public boolean atualizar(Contato contato) throws SQLException {
+
+	    String sql = """
+	            UPDATE tbContato
+	            SET nome = ?, cel = ?, email = ?
+	            WHERE id = ?
+	            """;
+
+	    try (Connection conn = obterConexao();
+	         PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+	        stmt.setString(1, contato.getNome());
+	        stmt.setString(2, contato.getCelular());
+	        stmt.setString(3, contato.getEmail());
+	        stmt.setInt(4, contato.getId());
+
+	        return stmt.executeUpdate() > 0;
+	    }
+	}
+
+	public boolean excluir(int id) throws SQLException {
+
+	    String sql = """
+	            DELETE FROM tbContato
+	            WHERE id = ?
+	            """;
+
+	    try (Connection conn = obterConexao();
+	         PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+	        stmt.setInt(1, id);
+
+	        return stmt.executeUpdate() > 0;
 	    }
 	}
 

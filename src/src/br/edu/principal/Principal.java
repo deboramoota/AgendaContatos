@@ -1,31 +1,56 @@
 package br.edu.principal;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.sql.SQLException;
 import java.util.Scanner;
 
+import br.edu.conexao.Conexao;
+import br.edu.conexao.InicializadorBanco;
 import br.edu.controle.AgendaController;
 import br.edu.dao.ContatoDAO;
-import br.edu.modelo.Contato;
 import br.edu.visao.AgendaView;
 
 public class Principal {
-	
-	public static void main(String[] args) {
 
-        List<Contato> contatos = new ArrayList<>();
+    public static void main(String[] args) {
 
-        ContatoDAO dao = new ContatoDAO("contatos.txt");
-        dao.carregarContatos(contatos);
+        Conexao conexao = new Conexao();
 
-        AgendaController controller =
-                new AgendaController(contatos, dao);
+        InicializadorBanco inicializador = new InicializadorBanco(conexao);
 
         Scanner sc = new Scanner(System.in);
-        AgendaView view = new AgendaView(sc, controller);
 
-        view.iniciar();
+        AgendaView view = new AgendaView(sc);
 
-        sc.close();
-    }	
+        try {
+            
+            if (!inicializador.bancoExiste()) {
+
+                boolean autorizacao = view.confirmarCriacaoBanco();
+                if (!inicializador.prepararBanco(autorizacao)) {
+                    System.out.println("Inicialização interrompida.");
+                    return;
+                }
+            }
+            
+            if (!inicializador.tabelaExiste()) {
+
+                boolean autorizacao = view.confirmarCriacaoTabela();
+                if (!inicializador.prepararTabela(autorizacao)) {
+                    System.out.println("Inicialização interrompida.");
+                    return;
+                }
+            }
+
+            ContatoDAO dao = new ContatoDAO(conexao);
+
+            AgendaController controller = new AgendaController(dao);
+
+            view.setController(controller);
+
+            view.iniciar();
+
+        } catch (SQLException e) {
+            System.out.println("Erro na inicialização: " + e.getMessage());
+        }
+    }
 }
