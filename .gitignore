@@ -1,0 +1,19 @@
+# Arquivos compilados
+bin/
+target/
+*.class
+
+# Configurações locais do Eclipse
+.settings/
+
+# Arquivos do sistema operacional
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Credenciais locais
+.env
+.env.*
+!.env.example
